@@ -12,6 +12,8 @@ abstract class TestCase extends Orchestra
     /** @var array<int, array<string, mixed>> */
     protected array $migrated = [];
 
+    protected bool $customMigrated = false;
+
     protected function setUp(): void
     {
         $this->temporaryDirectory = sys_get_temp_dir().'/disposable-guard-'.bin2hex(random_bytes(6));
@@ -25,6 +27,10 @@ abstract class TestCase extends Orchestra
         foreach ($this->migrated as $configuration) {
             config($configuration);
             $this->domainsTableMigration()->down();
+        }
+
+        if ($this->customMigrated) {
+            $this->customDomainsTableMigration()->down();
         }
 
         parent::tearDown();
@@ -86,6 +92,19 @@ abstract class TestCase extends Orchestra
 
         $this->domainsTableMigration()->down();
         $this->domainsTableMigration()->up();
+    }
+
+    protected function createCustomDomainsTable(): void
+    {
+        $this->customMigrated = true;
+
+        $this->customDomainsTableMigration()->down();
+        $this->customDomainsTableMigration()->up();
+    }
+
+    protected function customDomainsTableMigration(): object
+    {
+        return require __DIR__.'/../database/migrations/create_disposable_custom_domains_table.php';
     }
 
     protected function domainsTableMigration(): object

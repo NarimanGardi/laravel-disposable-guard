@@ -110,6 +110,28 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Custom domains (managed from your admin panel)
+    |--------------------------------------------------------------------------
+    |
+    | Lets the application block or allow domains at runtime, without a code
+    | change: DisposableGuard::custom()->block('example.com'). The entries
+    | live in their own table, separate from the downloaded list, and work
+    | with every store. They can be created and deleted, never edited.
+    |
+    | To use it, publish and run the migration, then enable it:
+    |   php artisan vendor:publish --tag=disposable-guard-custom-migrations
+    |
+    */
+
+    'custom' => [
+        'enabled' => env('DISPOSABLE_GUARD_CUSTOM', false),
+        // null uses the application's default connection.
+        'connection' => env('DISPOSABLE_GUARD_CUSTOM_DB_CONNECTION'),
+        'table' => 'disposable_custom_domains',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Subdomains
     |--------------------------------------------------------------------------
     |

@@ -16,7 +16,16 @@ class DisposableGuard
         protected CacheFactory $cache,
         protected Config $config,
         protected ?MxLookup $mxLookup = null,
+        protected ?CustomDomains $custom = null,
     ) {
+    }
+
+    /**
+     * Domains blocked or allowed by hand, e.g. from an admin panel.
+     */
+    public function custom(): CustomDomains
+    {
+        return $this->custom ??= app(CustomDomains::class);
     }
 
     /**
@@ -58,13 +67,13 @@ class DisposableGuard
 
         $candidates = $this->candidates($domain);
 
-        // The allowlist always wins, the blocklist comes second. Both are
-        // read from config on every call so changes apply immediately.
-        if (array_intersect($candidates, $this->configuredDomains('allow')) !== []) {
+        // Allowed domains always win, blocked ones come second. Both combine
+        // the config with the custom entries and apply immediately.
+        if (array_intersect($candidates, $this->allowedDomains()) !== []) {
             return false;
         }
 
-        if (array_intersect($candidates, $this->configuredDomains('block')) !== []) {
+        if (array_intersect($candidates, $this->blockedDomains()) !== []) {
             return true;
         }
 
@@ -173,7 +182,7 @@ class DisposableGuard
                 return (bool) $cached;
             }
 
-            $allowed = $this->configuredDomains('allow');
+            $allowed = $this->allowedDomains();
             $candidates = [];
 
             foreach ($this->mxLookup->hosts($domain) as $host) {
@@ -201,6 +210,41 @@ class DisposableGuard
             $this->warn('The mail server check failed and was skipped: '.$exception->getMessage());
 
             return false;
+        }
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function allowedDomains(): array
+    {
+        return array_merge($this->configuredDomains('allow'), $this->customDomains('allow'));
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function blockedDomains(): array
+    {
+        return array_merge($this->configuredDomains('block'), $this->customDomains('block'));
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function customDomains(string $type): array
+    {
+        if ($this->custom === null || ! $this->custom->enabled()) {
+            return [];
+        }
+
+        try {
+            return $this->custom->domains($type);
+        } catch (Throwable $exception) {
+            // E.g. the table was not migrated: carry on without the custom entries.
+            $this->warn('The custom domains could not be read and were skipped: '.$exception->getMessage());
+
+            return [];
         }
     }
 

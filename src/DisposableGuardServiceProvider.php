@@ -42,7 +42,12 @@ class DisposableGuardServiceProvider extends ServiceProvider
                 $app['cache'],
                 $app['config'],
                 $app->make(MxLookup::class),
+                $app->make(CustomDomains::class),
             );
+        });
+
+        $this->app->singleton(CustomDomains::class, function ($app) {
+            return new CustomDomains($app['cache'], $app['config']);
         });
 
         $this->app->singleton(MxLookup::class, function ($app) {
@@ -82,6 +87,10 @@ class DisposableGuardServiceProvider extends ServiceProvider
             $this->publishes([
                 __DIR__.'/../database/migrations/create_disposable_domains_table.php' => database_path('migrations/2026_01_01_000000_create_disposable_domains_table.php'),
             ], 'disposable-guard-migrations');
+
+            $this->publishes([
+                __DIR__.'/../database/migrations/create_disposable_custom_domains_table.php' => database_path('migrations/2026_01_01_000001_create_disposable_custom_domains_table.php'),
+            ], 'disposable-guard-custom-migrations');
 
             $this->publishes([
                 __DIR__.'/../lang' => $this->app->langPath('vendor/disposable-guard'),

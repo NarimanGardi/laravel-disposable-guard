@@ -137,6 +137,7 @@ php artisan vendor:publish --tag=disposable-guard-config
 | `cache.store` | `null` (default store) | Cache store to use |
 | `allow` | `[]` | Domains that are never disposable |
 | `block` | `[]` | Extra domains that are always disposable |
+| `custom.*` | off | See [Custom domains](#custom-domains-from-your-admin-panel) |
 | `include_subdomains` | `true` | Also flag subdomains of listed domains |
 | `mx.*` | off | See [Mail server check](#mail-server-mx-check) |
 | `schedule.enabled` / `schedule.time` | `true` / `03:17` | The built-in daily update |
@@ -160,6 +161,77 @@ DISPOSABLE_GUARD_SOURCE=https://disposable.github.io/disposable-email-domains/do
 Both apply immediately. Because results are cached per domain, a change in the
 *downloaded* list can take up to `cache.ttl` seconds to show for a domain that was
 checked recently.
+
+## Custom domains from your admin panel
+
+The `allow` and `block` config arrays need a deploy to change. To let admins block or
+allow a domain at runtime, enable custom domains. The entries live in their own table,
+separate from the downloaded list, and work with both stores.
+
+```bash
+php artisan vendor:publish --tag=disposable-guard-custom-migrations
+php artisan migrate
+```
+
+```dotenv
+DISPOSABLE_GUARD_CUSTOM=true
+```
+
+```php
+use NarimanGardi\DisposableGuard\Facades\DisposableGuard;
+
+DisposableGuard::custom()->block('new-tempmail.io', 'Seen in fake sign-ups');
+DisposableGuard::custom()->allow('partner.com', 'Wrongly listed');   // overrides the downloaded list
+DisposableGuard::custom()->remove('new-tempmail.io');
+
+DisposableGuard::custom()->find('partner.com');   // ?CustomDomain
+DisposableGuard::custom()->all();                 // Collection
+DisposableGuard::custom()->query()->with('addedBy')->latest()->paginate(20);   // for a table in your panel
+```
+
+How it behaves:
+
+- **Create and delete only.** Editing an entry throws; delete it and add a new one.
+- **The downloaded list is out of reach.** The update command never touches custom
+  entries, and nothing here can change or delete a downloaded domain. To un-block a
+  listed domain, add an `allow` entry.
+- **Immediate.** A change applies to the next check on every server (with a shared
+  cache store). If you change the table directly, call `DisposableGuard::custom()->flush()`.
+- **Validated.** Domains are normalized, an email address is reduced to its domain, and
+  an invalid or duplicate domain throws `InvalidDomain` / `DomainAlreadyExists`.
+- **Order of decisions:** allowed (config or custom) wins, then blocked (config or
+  custom), then the downloaded list.
+
+The package ships no screens: build the form and table in your own panel on top of
+these methods.
+
+### Who added an entry
+
+Each entry records who added it as a polymorphic relation (`added_by_type`,
+`added_by_id`), so it can be an `Admin`, a `User` or any other model. It is filled from
+the authenticated account of the current guard, or pass one yourself:
+
+```php
+DisposableGuard::custom()->block('new-tempmail.io', 'note', $admin);
+
+$entry->addedBy;         // the Admin / User model, or null
+$entry->added_by_name;   // a display name, or null
+```
+
+`added_by_name` tries the attributes `name`, `full_name`, `username` and `email`. If
+your models keep the name elsewhere, say how to get it, once, in a service provider:
+
+```php
+use NarimanGardi\DisposableGuard\Models\CustomDomain;
+
+CustomDomain::resolveAddedByNameUsing(fn ($model) => match (true) {
+    $model instanceof \App\Models\Admin => $model->full_name,
+    default => $model->name,
+});
+```
+
+The morph columns follow your application's default morph key type, so UUID and ULID
+keys work when you set `Schema::morphUsingUuids()` / `morphUsingUlids()` before migrating.
 
 ## Mail server (MX) check
 
